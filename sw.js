@@ -1,5 +1,5 @@
-const CACHE = "sidequest-v1";
-const FILES = ["./", "index.html", "core.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
+const CACHE = "sidequest-v2";
+const FILES = ["./", "index.html", "app.css", "app.js", "core.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 // Erst das Netz, damit Updates ankommen; ohne Netz aus dem Speicher.

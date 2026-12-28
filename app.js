@@ -1,0 +1,200 @@
+const PER_LEVEL = 200, BONUS = 20, BOSS_XP = 60;
+const TITLES = ["Staubfänger", "Putzlehrling", "Wischkrieger", "Katzenflüsterer", "Haushaltsheld", "Ordnungsmagier", "Legende der WG"];
+const TABS = [["today", "⚔️", "Heute"], ["week", "🗓️", "Woche"], ["quests", "📜", "Quests"], ["hero", "🏆", "Held"], ["setup", "⚙️", "Mehr"]];
+let S = { log: {}, xp: 0, spent: 0, bonus: {}, boss: {}, start: START, first: {}, on: {}, custom: [], rewards: [
+  { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "" };
+let tab = "today";
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
+const btn = (cls, text, onclick) => { const b = el("button", cls, text); b.onclick = onclick; return b; };
+const today = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAYMS; };
+const fmt = (day, o) => new Date(day * DAYMS).toLocaleDateString("de-DE", { ...o, timeZone: "UTC" });
+const doneOn = (day, id) => S.log[day]?.[id] != null;
+const doneDay = (id, from, to) => { for (let d = from; d <= to; d++) if (doneOn(d, id)) return d; return null; };
+const save = () => { try { localStorage.setItem("sidequest", JSON.stringify(S)); $("note").textContent = ""; } catch { $("note").textContent = "Speichern hat nicht geklappt."; } };
+const level = () => Math.floor(S.xp / PER_LEVEL) + 1;
+const streak = () => { let d = today(), n = 0; const has = x => Object.keys(S.log[x] || {}).length; if (!has(d)) d--; while (has(d)) { n++; d--; } return n; };
+
+// Heute: geplante Quests, Nachholen aus dieser Woche und alles sonst heute Erledigte.
+function view() {
+  const day = today(), monday = weekStart(day), week = weekPlan(monday, S), now = timedPlan(day, S);
+  // Eine Wochenquest, die schon an einem anderen Tag erledigt wurde, muss heute nicht nochmal.
+  const planned = now.quests.filter(x => !x.weeks || doneOn(day, x.id) || doneDay(x.id, monday, day - 1) == null);
+  const late = [];
+  for (const d of week.slice(0, day - monday)) for (const x of d.quests)
+    if (x.weeks && (doneOn(day, x.id) || doneDay(x.id, monday, day - 1) == null) && !late.some(l => l.id === x.id)) late.push(x);
+  const extra = allQuests(S).filter(x => doneOn(day, x.id) && ![...planned, ...late].some(p => p.id === x.id));
+  const rooms = week.flatMap(d => d.quests).filter(x => x.room);
+  return { day, monday, week, shift: now.shift, planned, late, extra, rooms, roomsDone: rooms.filter(x => doneDay(x.id, monday, monday + 6) != null).length };
+}
+function celebrate(text, at) {
+  const p = $("pop"); p.textContent = text; p.classList.remove("go"); void p.offsetWidth; p.classList.add("go");
+  const r = at?.getBoundingClientRect(); if (!r) return;
+  for (let i = 0; i < 24; i++) {
+    const c = el("i", "conf");
+    c.style.cssText = `left:${r.right - 30}px;top:${r.top + r.height / 2}px;background:${["#b8f35a", "#5ad1f3", "#ffcf5a", "#ff7eb6"][i % 4]};--x:${(Math.random() - .7) * 260}px;--y:${(Math.random() - .5) * 280}px`;
+    document.body.append(c); setTimeout(() => c.remove(), 950);
+  }
+}
+function toggle(x, at) {
+  const day = today(), before = level(), log = S.log[day] ||= {};
+  let msg = "";
+  if (log[x.id] != null) { S.xp -= log[x.id]; delete log[x.id]; }
+  else { log[x.id] = x.xp; S.xp += x.xp; msg = "+" + x.xp + " XP"; }
+  const v = view();
+  // Boni: ganzer Tag erledigt, Wochenboss besiegt. Beide werden beim Zurücknehmen wieder abgezogen.
+  for (const [book, key, amount, met, text] of [
+    [S.bonus, day, BONUS, v.planned.length > 0 && v.planned.every(p => doneOn(day, p.id)), "Tag geschafft! +" + BONUS],
+    [S.boss, v.monday, BOSS_XP, v.rooms.length > 0 && v.roomsDone === v.rooms.length, "Boss besiegt! +" + BOSS_XP]]) {
+    if (met && !book[key]) { book[key] = amount; S.xp += amount; msg = text + " XP"; }
+    else if (!met && book[key]) { S.xp -= book[key]; delete book[key]; }
+  }
+  S.xp = Math.max(0, S.xp);
+  if (level() > before) msg = "Level " + level() + "! 🎉";
+  save(); render();
+  if (msg) celebrate(msg, at);
+}
+function quest(x, meta) {
+  const done = doneOn(today(), x.id);
+  const b = el("button", "q" + (done ? " done" : ""), el("span", "e", x.icon), el("span", "n", x.name, el("small", "", meta)), el("span", "c", done ? "✓" : ""));
+  b.setAttribute("aria-pressed", done);
+  b.onclick = () => toggle(x, b);
+  return b;
+}
+const title = text => el("h2", "", text);
+const bar = share => { const i = el("i"); i.style.width = Math.round(share * 100) + "%"; return el("div", "bar", i); };
+
+const PAGES = {
+  today(v, root) {
+    const done = v.planned.filter(x => doneOn(v.day, x.id)).length;
+    const ring = el("div", "ring", el("div", "", done + "/" + v.planned.length)); ring.style.setProperty("--p", v.planned.length ? done / v.planned.length * 100 : 100);
+    root.append(el("h1", "", SHIFTS[v.shift].name), el("p", "sub", fmt(v.day, { weekday: "long", day: "numeric", month: "long" }) + " · morgen: " + SHIFTS[shiftOn(v.day + 1, S.start)].short),
+      el("div", "card hero", ring, el("div", "", el("b", "", "Level " + level() + " · " + TITLES[Math.min(TITLES.length - 1, Math.floor((level() - 1) / 3))]),
+        el("div", "chips", el("span", "chip", "⚡ " + S.xp + " XP"), el("span", "chip", "🔥 " + streak() + " Tage"), el("span", "chip", "🪙 " + (S.xp - S.spent))), bar(S.xp % PER_LEVEL / PER_LEVEL))));
+    if (v.rooms.length) {
+      const left = v.rooms.length - v.roomsDone;
+      root.append(title("Wochenboss"), el("div", "card", el("b", "", left ? "👾 Der Staubkoloss" : "🏆 Staubkoloss besiegt"),
+        el("p", "sub", left ? `Noch ${left} von ${v.rooms.length} Räumen bis Sonntag · ${BOSS_XP} XP Beute` : "Alle Räume sind diese Woche sauber."), bar(left / v.rooms.length)));
+    }
+    root.append(title(done === v.planned.length ? "Alles erledigt 🎉" : "Deine Quests"), ...v.planned.map(x => quest(x, `${x.at} Uhr · +${x.xp} XP`)));
+    if (v.late.length) root.append(title("Nachholen"), ...v.late.map(x => quest(x, `von früher in der Woche · +${x.xp} XP`)));
+    if (v.extra.length) root.append(title("Bonus"), ...v.extra.map(x => quest(x, `+${x.xp} XP`)));
+  },
+  week(v, root) {
+    root.append(el("h1", "", "Deine Woche"), el("p", "sub", "Freie Tage tragen mehr, Schichttage weniger."));
+    for (const d of weekPlan(v.monday, S).concat(weekPlan(v.monday + 7, S)).filter(d => d.day >= v.day).slice(0, 8))
+      root.append(title(fmt(d.day, { weekday: "long", day: "numeric", month: "numeric" }) + " · " + SHIFTS[d.shift].short),
+        el("div", "card", ...(d.quests.length ? d.quests.map(x => el("div", "row", el("span", "", x.icon + " " + x.name), el("span", "sub", "+" + x.xp))) : [el("p", "sub", "Nichts geplant")])));
+    const cal = el("div", "grid"); cal.style.gridTemplateColumns = "repeat(7,1fr)";
+    for (let d = v.monday; d < v.monday + 35; d++) cal.append(el("div", "badge card", fmt(d, { day: "numeric", month: "numeric" }), el("br"), SHIFTS[shiftOn(d, S.start)].short));
+    root.append(title("Schichtkalender"), cal);
+  },
+  quests(v, root) {
+    root.append(el("h1", "", "Alle Quests"), el("p", "sub", "Antippen erledigt. Der Haken rechts schaltet eine Quest für den Plan an oder aus."));
+    const all = allQuests(S);
+    for (const cat of [...new Set(all.map(x => x.cat))]) {
+      root.append(title(cat));
+      for (const x of all.filter(x => x.cat === cat)) {
+        const on = S.on[x.id] ?? !x.off, check = el("input"); check.type = "checkbox"; check.checked = on; check.ariaLabel = x.name + " aktiv";
+        check.onchange = () => { S.on[x.id] = check.checked; save(); render(); };
+        const card = quest(x, (x.every ? (x.every === 1 ? "täglich" : "alle " + x.every + " Tage") : x.weeks === 1 ? "wöchentlich" : "alle " + x.weeks + " Wochen") + " · +" + x.xp + " XP");
+        card.style.margin = 0; card.disabled = !on;
+        const line = el("div", "", card, check); line.style.cssText = "display:flex;gap:12px;align-items:center;margin-bottom:8px";
+        root.append(line);
+        if (x.cat === "Eigene") root.append(btn("ghost", "„" + x.name + "“ löschen", () => { S.custom = S.custom.filter(c => c.id !== x.id); save(); render(); }));
+      }
+    }
+    const name = el("input"), rhythm = el("select"); name.placeholder = "Name der Quest"; name.maxLength = 60;
+    for (const [value, text] of [["every:1", "täglich"], ["every:3", "alle 3 Tage"], ["weeks:1", "wöchentlich"], ["weeks:4", "monatlich"]]) { const o = el("option", "", text); o.value = value; rhythm.append(o); }
+    root.append(title("Eigene Quest"), el("div", "card", name, " ", rhythm, btn("main", "Hinzufügen", () => {
+      if (!name.value.trim()) return;
+      const [key, n] = rhythm.value.split(":"); S.custom.push({ id: "c" + Date.now(), name: name.value.trim(), [key]: +n }); save(); render();
+    })));
+  },
+  hero(v, root) {
+    const entries = Object.values(S.log).flatMap(l => Object.keys(l)), count = ids => entries.filter(id => ids.includes(id)).length;
+    const week = [6, 5, 4, 3, 2, 1, 0].map(i => ({ day: v.day - i, xp: Object.values(S.log[v.day - i] || {}).reduce((a, b) => a + b, 0) })), max = Math.max(50, ...week.map(w => w.xp));
+    root.append(el("h1", "", "Dein Held"), title("Letzte 7 Tage"), el("div", "card chart", ...week.map(w => { const i = el("i"); i.style.height = w.xp / max * 75 + "%"; return el("div", "", String(w.xp), i, fmt(w.day, { weekday: "short" })); })));
+    const badges = [["🌱", "Erste Quest", entries.length >= 1], ["🔥", "3 Tage Serie", streak() >= 3], ["☄️", "14 Tage Serie", streak() >= 14],
+      ["👾", "Erster Boss", Object.keys(S.boss).length >= 1], ["🐉", "10 Bosse", Object.keys(S.boss).length >= 10], ["🐈", "25 Katzen-Quests", count(QUESTS.filter(x => x.cat === "Katzen").map(x => x.id)) >= 25],
+      ["🧽", "50 Räume", count(QUESTS.filter(x => x.room).map(x => x.id)) >= 50], ["💯", "100 Quests", entries.length >= 100], ["👑", "Level 10", level() >= 10]];
+    root.append(title("Abzeichen"), el("div", "grid", ...badges.map(([icon, text, got]) => el("div", "card badge" + (got ? "" : " locked"), el("b", "", icon), text))));
+    const coins = S.xp - S.spent;
+    root.append(title("Belohnungen · 🪙 " + coins), ...S.rewards.map((r, i) => {
+      const buy = btn("chip", "🪙 " + r.cost, () => { S.spent += r.cost; save(); render(); celebrate("Gönn dir! 🎁", buy); }); buy.disabled = coins < r.cost; buy.style.opacity = buy.disabled ? .4 : 1;
+      return el("div", "row", el("span", "", "🎁 " + r.name), el("span", "", buy, btn("", "✕", () => { S.rewards.splice(i, 1); save(); render(); })));
+    }));
+    const name = el("input"), cost = el("input"); name.placeholder = "Neue Belohnung"; cost.type = "number"; cost.value = 200; cost.style.width = "90px";
+    root.append(el("div", "card", name, " ", cost, btn("ghost", "Hinzufügen", () => { if (name.value.trim() && cost.value > 0) { S.rewards.push({ name: name.value.trim(), cost: +cost.value }); save(); render(); } })));
+  },
+  setup(v, root) {
+    root.append(el("h1", "", "Mehr"), title("Erste Erinnerung je Schicht"), el("p", "sub", "Jede weitere Quest folgt mit Abstand, jede mit eigenem Push."),
+      el("div", "card", ...Object.entries(SHIFTS).map(([key, s]) => {
+        const input = el("input"); input.type = "time"; input.value = S.first[key] || s.first; input.onchange = () => { if (input.value) { S.first[key] = input.value; save(); render(); } };
+        return el("label", "row", s.name, input);
+      })));
+    const date = el("input"); date.type = "date"; date.value = S.start; date.onchange = () => { if (date.value) { S.start = date.value; save(); render(); } };
+    root.append(title("Schichtplan"), el("div", "card", el("label", "row", "1. Tag des 3er-Frühblocks", date)), title("Push"));
+    const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !standalone)
+      root.append(el("p", "card", "Push geht erst, wenn die App auf dem Home-Bildschirm liegt: in Safari auf „Teilen“, dann „Zum Home-Bildschirm“, und über das Icon öffnen."));
+    else {
+      root.append(btn("main", S.sub ? "Push neu verbinden" : "Push einschalten", enablePush));
+      if (S.sub) {
+        const config = pushConfig(), area = el("textarea"); area.readOnly = true; area.value = config;
+        const copy = btn("main", "Code kopieren", async () => { try { await navigator.clipboard.writeText(config); S.copied = config; save(); render(); celebrate("Kopiert"); } catch { area.select(); } });
+        const link = el("a", "", "GitHub-Secret öffnen"); link.href = "https://github.com/L3on15/sidequest/settings/secrets/actions";
+        root.append(area, copy, el("ol", "", el("li", "", link), el("li", "", "PUSH_CONFIG neu anlegen oder ersetzen, Code einfügen, speichern."), el("li", "", "Zum Testen unter Actions „Erinnerungen“ → „Run workflow“.")), el("p", "sub", "Gib diesen Code niemandem."));
+      }
+    }
+    const restore = el("textarea"); restore.placeholder = "Sicherung hier einfügen";
+    root.append(title("Sicherung"), el("p", "sub", "Dein Fortschritt liegt nur auf diesem iPhone."),
+      btn("ghost", "Sicherung kopieren", async () => { const { vapid, sub, copied, ...data } = S; try { await navigator.clipboard.writeText(JSON.stringify(data)); celebrate("Kopiert"); } catch { restore.value = JSON.stringify(data); } }),
+      restore, btn("ghost", "Sicherung einspielen", () => {
+        try { const data = JSON.parse(restore.value); if (typeof data.xp !== "number" || !data.log) throw 0; S = { ...S, ...data }; save(); render(); }
+        catch { $("note").textContent = "Das ist keine gültige Sicherung."; }
+      }));
+  },
+};
+const pushConfig = () => JSON.stringify({ ...S.vapid, subscription: S.sub, start: S.start, first: S.first, on: S.on, custom: S.custom, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64 = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+// Das Schlüsselpaar entsteht auf dem Gerät; der private Teil kommt nur in dein GitHub-Secret.
+async function enablePush() {
+  try {
+    if (await Notification.requestPermission() !== "granted") throw new Error("Mitteilungen wurden nicht erlaubt.");
+    if (!S.vapid) {
+      const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      S.vapid = { publicKey: b64(await crypto.subtle.exportKey("raw", k.publicKey)), privateKey: (await crypto.subtle.exportKey("jwk", k.privateKey)).d };
+      save();
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(S.vapid.publicKey) });
+    S.sub = sub.toJSON(); save(); render();
+  } catch (e) { $("note").textContent = "Push ging nicht: " + e.message; }
+}
+function render() {
+  const root = $("view"), v = view();
+  root.replaceChildren();
+  if (S.sub && S.copied && S.copied !== pushConfig()) root.append(btn("ghost", "⚠️ Einstellungen geändert: Push-Code neu kopieren", () => { tab = "setup"; render(); }));
+  PAGES[tab](v, root);
+  document.querySelector("nav").replaceChildren(...TABS.map(([id, icon, text]) => {
+    const b = btn("", text, () => { tab = id; render(); scrollTo(0, 0); }); b.prepend(el("span", "", icon)); b.setAttribute("aria-selected", id === tab); return b;
+  }));
+}
+// Stand der ersten Version übernehmen (XP, Push, Startdatum, heutige Haken).
+try {
+  const old = JSON.parse(localStorage.getItem("sidequest") || "{}");
+  if (!old.log && old.done) {
+    old.log = {};
+    for (const [id, d] of Object.entries(old.done)) (old.log[d] ||= {})[id] = QUESTS.find(x => x.id === id)?.xp || 0;
+    delete old.done; delete old.prev; delete old.days; delete old.times; delete old.bonusDay; delete old.extra; delete old.extraDay;
+    if (old.sub) old.copied = "alt";
+  }
+  S = { ...S, ...old };
+} catch {}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+navigator.storage?.persist?.();
+render();
