@@ -9,7 +9,7 @@ const RARITY = ["gewöhnlich", "selten", "legendär"];
 const TABS = [["today", "⚔️", "Heute"], ["week", "🗓️", "Woche"], ["quests", "📜", "Quests"], ["hero", "🏆", "Held"], ["setup", "⚙️", "Mehr"]];
 let S = { log: {}, xp: 0, spent: 0, bonus: {}, boss: {}, start: START, first: {}, on: {}, custom: [], rewards: [
   { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "", items: {}, chests: {}, gift: 0, mute: false, todos: [], petName: "Pookie", petPhoto: "", roomBonus: {}, bundle: false, claimed: {} };
-let tab = "today";
+let tab = "today", lateOpen = false;
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
@@ -205,9 +205,15 @@ const PAGES = {
     }
     challengeSection(v, root);
     root.append(title(done === v.planned.length ? "Alles erledigt 🎉" : "Deine Quests"), ...grouped(v.planned, x => { const gold = x.id === goldId(v.day, timedPlan(v.day, S).quests); return quest(x, `${x.at} Uhr · ${gold ? "🌟 doppelte XP: +" + x.xp * 2 : "+" + x.xp + " XP"}`, gold); }));
-    if (v.late.length) root.append(title("Nachholen"), ...grouped(v.late, x => quest(x, `von früher in der Woche · +${x.xp} XP`)));
     if (v.extra.length) root.append(title("Bonus"), ...v.extra.map(x => quest(x, `+${x.xp} XP`)));
     todoSection(v, root);
+    // Nachholen steht ganz unten und ist zugeklappt, damit heute übersichtlich bleibt.
+    if (v.late.length) {
+      const open = v.late.filter(x => !doneOn(v.day, x.id)).length;
+      const box = el("details", "", el("summary", "card", "⏳ Nachholen (" + open + ")"), ...grouped(v.late, x => quest(x, `von früher in der Woche · +${x.xp} XP`)));
+      box.open = lateOpen; box.ontoggle = () => { lateOpen = box.open; };
+      root.append(box);
+    }
   },
   week(v, root) {
     root.append(el("h1", "", "Deine Woche"), el("p", "sub", "Freie Tage tragen mehr, Schichttage weniger."));
