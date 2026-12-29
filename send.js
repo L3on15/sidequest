@@ -1,15 +1,15 @@
 // Läuft in GitHub Actions: schickt für jede fällige Quest eine eigene Mitteilung.
 const fs = require("fs");
-const { SHIFTS, dayNumber, timedPlan } = require("./core.js");
+const { SHIFTS, dayNumber, timedPlan, goldId } = require("./core.js");
 const WINDOW = 180; // Minuten, in denen eine verspätete Erinnerung noch rausgeht
 
 function dueMessages(cfg, now, sent) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: cfg.tz || "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .formatToParts(now).map(x => [x.type, x.value]));
-  const date = `${p.year}-${p.month}-${p.day}`, minute = +p.hour * 60 + +p.minute, plan = timedPlan(dayNumber(date), cfg);
+  const date = `${p.year}-${p.month}-${p.day}`, minute = +p.hour * 60 + +p.minute, plan = timedPlan(dayNumber(date), cfg), gold = goldId(dayNumber(date), plan.quests);
   return plan.quests.map(x => {
     const [h, m] = x.at.split(":");
-    return { id: date + "-" + x.id, late: minute - (h * 60 + +m), title: x.icon + " " + x.name, body: `+${x.xp} XP · ${SHIFTS[plan.shift].name}` };
+    return { id: date + "-" + x.id, late: minute - (h * 60 + +m), title: x.icon + " " + x.name, body: x.id === gold ? `🌟 Goldene Quest: +${x.xp * 2} XP` : `+${x.xp} XP · ${SHIFTS[plan.shift].name}` };
   }).filter(x => x.late >= 0 && x.late < WINDOW && !sent.includes(x.id));
 }
 module.exports = { dueMessages };

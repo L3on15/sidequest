@@ -45,3 +45,13 @@ ol{padding-left:20px}li{margin-bottom:8px}a{color:var(--acc)}
 #note{font-size:14px;color:var(--acc);margin-top:8px}
 @media(prefers-reduced-motion:reduce){.conf{display:none}#pop.go{animation-duration:1.2s;scale:1}}
 .row>span:last-child{white-space:nowrap}
+.stage{text-align:center;margin-top:10px;background:radial-gradient(120% 90% at 50% 100%,#2a3150,var(--card))}
+.bubble{display:inline-block;background:var(--line);border-radius:16px;padding:8px 14px;font-weight:650;font-size:14px}
+.pet{display:block;margin:6px auto 0;font-size:84px;line-height:1.15;animation:breathe 3s ease-in-out infinite}
+.pet:active{scale:.9}.loot{font-size:22px;min-height:8px}
+@keyframes breathe{50%{translate:0 -6px}}
+.q.gold{border-color:#ffcf5a;background:linear-gradient(100deg,#ffcf5a22,var(--card) 60%)}
+.chest{display:block;width:100%;margin-top:10px;padding:18px;border-radius:22px;background:#ffcf5a;color:#2b1d00;font-weight:800;font-size:19px;animation:wiggle 1.6s ease-in-out infinite}
+@keyframes wiggle{0%,70%,100%{rotate:0deg}76%{rotate:-2.5deg}84%{rotate:2.5deg}92%{rotate:-1.5deg}}
+@media(prefers-reduced-motion:reduce){.pet,.chest{animation:none}}
+.stage+p.card{margin-top:10px}

@@ -76,4 +76,6 @@ function timedPlan(day, cfg) {
   const gap = n > 1 ? Math.min(s.gap, Math.max(5, Math.floor((21 * 60 + 30 - first) / (n - 1)))) : 0;
   return { ...d, quests: d.quests.map((x, i) => ({ ...x, at: toTime(Math.min(1439, first + i * gap)) })) };
 }
-if (typeof module !== "undefined") module.exports = { SHIFTS, QUESTS, dayNumber, weekStart, weekPlan, timedPlan, allQuests };
+// Jeden Tag ist eine Quest golden und bringt doppelte XP.
+const goldId = (day, quests) => quests.length ? quests[(day * 7) % quests.length].id : null;
+if (typeof module !== "undefined") module.exports = { goldId, SHIFTS, QUESTS, dayNumber, weekStart, weekPlan, timedPlan, allQuests };

@@ -1,8 +1,12 @@
 const PER_LEVEL = 200, BONUS = 20, BOSS_XP = 60;
 const TITLES = ["Staubfänger", "Putzlehrling", "Wischkrieger", "Katzenflüsterer", "Haushaltsheld", "Ordnungsmagier", "Legende der WG"];
+const CATS = ["🐱", "😺", "😼", "🐈", "🐈‍⬛", "🐯", "🦁"];
+// Fundstücke aus den Truhen: [Zeichen, Name, Seltenheit]
+const ITEMS = [["🎀","Schleife",0],["🧶","Wollknäuel",0],["🐟","Goldfischli",0],["🧢","Kappe",0],["🧣","Schal",0],["🕶️","Sonnenbrille",1],["🎩","Zylinder",1],["🪄","Zauberstab",1],["🛡️","Schild",1],["👑","Krone",2],["🐉","Haustier-Drache",2],["🌈","Regenbogen",2]];
+const RARITY = ["gewöhnlich", "selten", "legendär"];
 const TABS = [["today", "⚔️", "Heute"], ["week", "🗓️", "Woche"], ["quests", "📜", "Quests"], ["hero", "🏆", "Held"], ["setup", "⚙️", "Mehr"]];
 let S = { log: {}, xp: 0, spent: 0, bonus: {}, boss: {}, start: START, first: {}, on: {}, custom: [], rewards: [
-  { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "" };
+  { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "", items: {}, chests: {}, gift: 0, mute: false };
 let tab = "today";
 
 const $ = id => document.getElementById(id);
@@ -13,6 +17,29 @@ const fmt = (day, o) => new Date(day * DAYMS).toLocaleDateString("de-DE", { ...o
 const doneOn = (day, id) => S.log[day]?.[id] != null;
 const doneDay = (id, from, to) => { for (let d = from; d <= to; d++) if (doneOn(d, id)) return d; return null; };
 const save = () => { try { localStorage.setItem("sidequest", JSON.stringify(S)); $("note").textContent = ""; } catch { $("note").textContent = "Speichern hat nicht geklappt."; } };
+const coins = () => S.xp + S.gift - S.spent;
+let audio;
+function chime(notes) {
+  if (S.mute) return;
+  try {
+    audio ||= new AudioContext(); audio.resume();
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .08;
+      o.type = "triangle"; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .2);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .22);
+    });
+  } catch {}
+}
+// Truhe: einmal pro komplett erledigtem Tag. Münzen oder ein Fundstück, seltene seltener.
+function openChest(at) {
+  const day = today(); if (!S.bonus[day] || S.chests[day]) return;
+  const roll = Math.random(), rarity = roll < .08 ? 2 : roll < .3 ? 1 : 0;
+  const fresh = ITEMS.filter(x => x[2] === rarity && !S.items[x[0]]);
+  let loot;
+  if (Math.random() < .65 && fresh.length) { const [icon, name] = fresh[Math.floor(Math.random() * fresh.length)]; S.items[icon] = true; loot = { icon, text: name + " (" + RARITY[rarity] + ")" }; }
+  else { const n = [30, 75, 200][rarity]; S.gift += n; loot = { icon: "🪙", text: n + " Münzen" }; }
+  S.chests[day] = loot; save(); render(); chime([523, 659, 784, 1047]); celebrate(loot.icon + " " + loot.text, at);
+}
 const level = () => Math.floor(S.xp / PER_LEVEL) + 1;
 const streak = () => { let d = today(), n = 0; const has = x => Object.keys(S.log[x] || {}).length; if (!has(d)) d--; while (has(d)) { n++; d--; } return n; };
 
@@ -39,9 +66,15 @@ function celebrate(text, at) {
 }
 function toggle(x, at) {
   const day = today(), before = level(), log = S.log[day] ||= {};
-  let msg = "";
+  let msg = "", sound = [330];
   if (log[x.id] != null) { S.xp -= log[x.id]; delete log[x.id]; }
-  else { log[x.id] = x.xp; S.xp += x.xp; msg = "+" + x.xp + " XP"; }
+  else {
+    // Combo: jede weitere Quest am selben Tag bringt 2 XP mehr (höchstens 10). Gold zählt doppelt.
+    const combo = Object.keys(log).length, gold = goldId(day, timedPlan(day, S).quests) === x.id;
+    const xp = x.xp * (gold ? 2 : 1) + Math.min(combo, 5) * 2;
+    log[x.id] = xp; S.xp += xp; msg = (gold ? "🌟 " : "") + "+" + xp + " XP" + (combo ? " · Combo ×" + (combo + 1) : "");
+    sound = [523 + Math.min(combo, 5) * 60, 784 + Math.min(combo, 5) * 80];
+  }
   const v = view();
   // Boni: ganzer Tag erledigt, Wochenboss besiegt. Beide werden beim Zurücknehmen wieder abgezogen.
   for (const [book, key, amount, met, text] of [
@@ -52,12 +85,12 @@ function toggle(x, at) {
   }
   S.xp = Math.max(0, S.xp);
   if (level() > before) msg = "Level " + level() + "! 🎉";
-  save(); render();
+  save(); render(); chime(sound);
   if (msg) celebrate(msg, at);
 }
-function quest(x, meta) {
+function quest(x, meta, gold) {
   const done = doneOn(today(), x.id);
-  const b = el("button", "q" + (done ? " done" : ""), el("span", "e", x.icon), el("span", "n", x.name, el("small", "", meta)), el("span", "c", done ? "✓" : ""));
+  const b = el("button", "q" + (done ? " done" : "") + (gold ? " gold" : ""), el("span", "e", x.icon), el("span", "n", x.name, el("small", "", meta)), el("span", "c", done ? "✓" : ""));
   b.setAttribute("aria-pressed", done);
   b.onclick = () => toggle(x, b);
   return b;
@@ -71,13 +104,24 @@ const PAGES = {
     const ring = el("div", "ring", el("div", "", done + "/" + v.planned.length)); ring.style.setProperty("--p", v.planned.length ? done / v.planned.length * 100 : 100);
     root.append(el("h1", "", SHIFTS[v.shift].name), el("p", "sub", fmt(v.day, { weekday: "long", day: "numeric", month: "long" }) + " · morgen: " + SHIFTS[shiftOn(v.day + 1, S.start)].short),
       el("div", "card hero", ring, el("div", "", el("b", "", "Level " + level() + " · " + TITLES[Math.min(TITLES.length - 1, Math.floor((level() - 1) / 3))]),
-        el("div", "chips", el("span", "chip", "⚡ " + S.xp + " XP"), el("span", "chip", "🔥 " + streak() + " Tage"), el("span", "chip", "🪙 " + (S.xp - S.spent))), bar(S.xp % PER_LEVEL / PER_LEVEL))));
+        el("div", "chips", el("span", "chip", "⚡ " + S.xp + " XP"), el("span", "chip", "🔥 " + streak() + " Tage"), el("span", "chip", "🪙 " + coins())), bar(S.xp % PER_LEVEL / PER_LEVEL))));
+    // Begleiter: wächst mit dem Level, seine Laune hängt vom heutigen Fortschritt ab.
+    const share = v.planned.length ? done / v.planned.length : 1;
+    const mood = share === 1 ? "Schnurr! Du bist großartig." : share >= .5 ? "Mehr als die Hälfte. Weiter so!" : done ? "Guter Anfang, ich feuere dich an." : "Miau. Unser Abenteuer wartet …";
+    const pet = btn("pet", CATS[Math.min(CATS.length - 1, Math.floor((level() - 1) / 2))], () => { chime([880, 988]); celebrate(share === 1 ? "💖" : "🐾", pet); });
+    pet.ariaLabel = "Begleiter streicheln";
+    root.append(el("div", "card stage", el("div", "bubble", mood), pet, el("div", "loot", Object.keys(S.items).join(" "))));
+    if (S.bonus[v.day]) {
+      const got = S.chests[v.day];
+      const chest = got ? el("p", "card", "Heutige Beute: " + got.icon + " " + got.text) : btn("chest", "🎁 Beutetruhe öffnen", () => openChest(chest));
+      root.append(chest);
+    }
     if (v.rooms.length) {
       const left = v.rooms.length - v.roomsDone;
       root.append(title("Wochenboss"), el("div", "card", el("b", "", left ? "👾 Der Staubkoloss" : "🏆 Staubkoloss besiegt"),
         el("p", "sub", left ? `Noch ${left} von ${v.rooms.length} Räumen bis Sonntag · ${BOSS_XP} XP Beute` : "Alle Räume sind diese Woche sauber."), bar(left / v.rooms.length)));
     }
-    root.append(title(done === v.planned.length ? "Alles erledigt 🎉" : "Deine Quests"), ...v.planned.map(x => quest(x, `${x.at} Uhr · +${x.xp} XP`)));
+    root.append(title(done === v.planned.length ? "Alles erledigt 🎉" : "Deine Quests"), ...v.planned.map(x => { const gold = x.id === goldId(v.day, timedPlan(v.day, S).quests); return quest(x, `${x.at} Uhr · ${gold ? "🌟 doppelte XP: +" + x.xp * 2 : "+" + x.xp + " XP"}`, gold); }));
     if (v.late.length) root.append(title("Nachholen"), ...v.late.map(x => quest(x, `von früher in der Woche · +${x.xp} XP`)));
     if (v.extra.length) root.append(title("Bonus"), ...v.extra.map(x => quest(x, `+${x.xp} XP`)));
   },
@@ -120,9 +164,9 @@ const PAGES = {
       ["👾", "Erster Boss", Object.keys(S.boss).length >= 1], ["🐉", "10 Bosse", Object.keys(S.boss).length >= 10], ["🐈", "25 Katzen-Quests", count(QUESTS.filter(x => x.cat === "Katzen").map(x => x.id)) >= 25],
       ["🧽", "50 Räume", count(QUESTS.filter(x => x.room).map(x => x.id)) >= 50], ["💯", "100 Quests", entries.length >= 100], ["👑", "Level 10", level() >= 10]];
     root.append(title("Abzeichen"), el("div", "grid", ...badges.map(([icon, text, got]) => el("div", "card badge" + (got ? "" : " locked"), el("b", "", icon), text))));
-    const coins = S.xp - S.spent;
-    root.append(title("Belohnungen · 🪙 " + coins), ...S.rewards.map((r, i) => {
-      const buy = btn("chip", "🪙 " + r.cost, () => { S.spent += r.cost; save(); render(); celebrate("Gönn dir! 🎁", buy); }); buy.disabled = coins < r.cost; buy.style.opacity = buy.disabled ? .4 : 1;
+    root.append(title("Sammlung " + Object.keys(S.items).length + "/" + ITEMS.length), el("div", "grid", ...ITEMS.map(([icon, name, r]) => el("div", "card badge" + (S.items[icon] ? "" : " locked"), el("b", "", S.items[icon] ? icon : "❔"), S.items[icon] ? name : RARITY[r]))));
+    root.append(title("Belohnungen · 🪙 " + coins()), ...S.rewards.map((r, i) => {
+      const buy = btn("chip", "🪙 " + r.cost, () => { S.spent += r.cost; save(); render(); chime([659, 880]); celebrate("Gönn dir! 🎁", buy); }); buy.disabled = coins() < r.cost; buy.style.opacity = buy.disabled ? .4 : 1;
       return el("div", "row", el("span", "", "🎁 " + r.name), el("span", "", buy, btn("", "✕", () => { S.rewards.splice(i, 1); save(); render(); })));
     }));
     const name = el("input"), cost = el("input"); name.placeholder = "Neue Belohnung"; cost.type = "number"; cost.value = 200; cost.style.width = "90px";
@@ -148,6 +192,8 @@ const PAGES = {
         root.append(area, copy, el("ol", "", el("li", "", link), el("li", "", "PUSH_CONFIG neu anlegen oder ersetzen, Code einfügen, speichern."), el("li", "", "Zum Testen unter Actions „Erinnerungen“ → „Run workflow“.")), el("p", "sub", "Gib diesen Code niemandem."));
       }
     }
+    const sound = el("input"); sound.type = "checkbox"; sound.checked = !S.mute; sound.onchange = () => { S.mute = !sound.checked; save(); chime([523, 784]); };
+    root.append(title("Spiel"), el("div", "card", el("label", "row", "Soundeffekte", sound)));
     const restore = el("textarea"); restore.placeholder = "Sicherung hier einfügen";
     root.append(title("Sicherung"), el("p", "sub", "Dein Fortschritt liegt nur auf diesem iPhone."),
       btn("ghost", "Sicherung kopieren", async () => { const { vapid, sub, copied, ...data } = S; try { await navigator.clipboard.writeText(JSON.stringify(data)); celebrate("Kopiert"); } catch { restore.value = JSON.stringify(data); } }),
