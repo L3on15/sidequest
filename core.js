@@ -10,14 +10,14 @@ const SHIFTS = {
 const START = "2027-01-08";
 // every: Tage (fester Takt) · weeks: alle n Wochen, auf den passendsten Tag verteilt · off: erst nach dem Einschalten aktiv
 const q = (id, icon, name, cat, xp, effort, o) => ({ id, icon, name, cat, xp, effort, ...o });
-// Putzliste: jeder Raum in kleinen Schritten. [Kürzel, Name, XP, Aufwand]
+// Putzliste: jeder Raum in kleinen Schritten, in sinnvoller Reihenfolge (aufräumen, Staub, putzen, saugen). [Kürzel, Name, XP, Aufwand]
 const ROOMS = {
-  wohn: ["🛋️", "Wohnzimmer", [["staub","Staub wischen",10,1], ["saugen","Saugen",10,1], ["spielzeug","Pookies Spielzeug durchwechseln",5,0.5], ["couch","Couch absaugen",10,0.5], ["kratz","Kratzbaum und Hängematte absaugen",10,0.5], ["teppich","Spielteppich und Fensterplatz absaugen",10,0.5], ["kissen","Kissen und Decken aufschütteln",5,0.5], ["futter","Futterplatz sauber wischen",5,0.5]]],
-  kueche: ["🍳", "Küche", [["wischen","Flächen und Fronten feucht abwischen",10,1], ["herd","Kochfeld und Spüle putzen",10,1], ["spuel","Spülmaschine reinigen",15,1], ["muell","Müll rausbringen",5,0.5], ["saugen","Saugen, auch den Teppich",10,1]]],
-  gang: ["🚪", "Gang", [["staub","Staub wischen, auch an der Decke",15,1], ["saugen","Staubsaugen",10,1], ["treppe","Ecke unter der Treppe absaugen",10,0.5], ["stufen","Treppenstufen absaugen",10,0.5], ["spiegel","Spiegel putzen",5,0.5]]],
-  buero: ["💻", "Büro", [["staub","Staub wischen",10,1], ["saugen","Saugen",10,1], ["muell","Müll rausbringen",5,0.5], ["tisch","Schreibtisch freiräumen",10,0.5], ["rad","Pookies Laufrad absaugen",10,0.5]]],
-  bad: ["🛁", "Bad", [["wischen","Alles feucht abwischen",10,1], ["armatur","Armaturen mit Reiniger säubern",10,0.5], ["dusche","Dusche und Duschwand putzen",15,1.5], ["wc","Toilette putzen, evtl. neuen WC-Stein",15,1], ["abfluss","Abflüsse reinigen",10,0.5], ["tuch","ALLE Handtücher wechseln",10,0.5], ["spiegel","Spiegel putzen",5,0.5], ["muell","Müll rausbringen",5,0.5], ["teppich","Teppich saugen",5,0.5]]],
-  schlaf: ["🛏️", "Schlafzimmer", [["staub","Staub wischen",10,1], ["saugen","Saugen",10,1], ["bett","Bett machen",5,0.5], ["schmink","Schminktisch aufräumen, Spiegel putzen",10,0.5], ["kratz","Kratzbaum oben absaugen",10,0.5], ["fell","Felle und Auflage ausschütteln",5,0.5]]],
+  wohn: ["🛋️", "Wohnzimmer", [["spielzeug", "Pookies Spielzeug durchwechseln", 5, 0.5], ["kissen", "Kissen und Decken aufschütteln", 5, 0.5], ["staub", "Staub wischen", 10, 1], ["couch", "Couch absaugen", 10, 0.5], ["kratz", "Kratzbaum und Hängematte absaugen", 10, 0.5], ["futter", "Futterplatz sauber wischen", 5, 0.5], ["teppich", "Spielteppich und Fensterplatz absaugen", 10, 0.5], ["saugen", "Saugen", 10, 1]]],
+  kueche: ["🍳", "Küche", [["muell", "Müll rausbringen", 5, 0.5], ["spuel", "Spülmaschine reinigen", 15, 1], ["herd", "Kochfeld und Spüle putzen", 10, 1], ["wischen", "Flächen und Fronten feucht abwischen", 10, 1], ["saugen", "Saugen, auch den Teppich", 10, 1]]],
+  gang: ["🚪", "Gang", [["staub", "Staub wischen, auch an der Decke", 15, 1], ["spiegel", "Spiegel putzen", 5, 0.5], ["stufen", "Treppenstufen absaugen", 10, 0.5], ["treppe", "Ecke unter der Treppe absaugen", 10, 0.5], ["saugen", "Staubsaugen", 10, 1]]],
+  buero: ["💻", "Büro", [["tisch", "Schreibtisch freiräumen", 10, 0.5], ["muell", "Müll rausbringen", 5, 0.5], ["staub", "Staub wischen", 10, 1], ["rad", "Pookies Laufrad absaugen", 10, 0.5], ["saugen", "Saugen", 10, 1]]],
+  bad: ["🛁", "Bad", [["muell", "Müll rausbringen", 5, 0.5], ["abfluss", "Abflüsse reinigen", 10, 0.5], ["dusche", "Dusche und Duschwand putzen", 15, 1.5], ["wc", "Toilette putzen, evtl. neuen WC-Stein", 15, 1], ["armatur", "Armaturen mit Reiniger säubern", 10, 0.5], ["spiegel", "Spiegel putzen", 5, 0.5], ["wischen", "Alles feucht abwischen", 10, 1], ["teppich", "Teppich saugen", 5, 0.5], ["tuch", "ALLE Handtücher wechseln", 10, 0.5]]],
+  schlaf: ["🛏️", "Schlafzimmer", [["bett", "Bett machen", 5, 0.5], ["fell", "Felle und Auflage ausschütteln", 5, 0.5], ["schmink", "Schminktisch aufräumen, Spiegel putzen", 10, 0.5], ["staub", "Staub wischen", 10, 1], ["kratz", "Kratzbaum oben absaugen", 10, 0.5], ["saugen", "Saugen", 10, 1]]],
 };
 const QUESTS = [
   q("klo-clean", "🐾", "Katzenklo sauber machen", "Katzen", 5, 1, { every: 1 }),
@@ -66,7 +66,9 @@ function weekPlan(monday, cfg) {
   const groups = Object.keys(ROOMS).map(r => list.filter(x => x.room === r));
   for (const steps of groups.sort((a, b) => sum(b) - sum(a))) {
     let day = null;
-    for (const x of steps) { if (!day || free(day, x) < x.effort) day = best(x); put(day, x); }
+    const picks = steps.map(x => { if (!day || free(day, x) < x.effort) day = best(x); day.load += x.effort; return day; });
+    // Spätere Schritte dürfen nie an einem früheren Tag landen.
+    picks.sort((a, b) => a.day - b.day).forEach((d, i) => d.quests.push(steps[i]));
   }
   return days;
 }

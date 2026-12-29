@@ -134,7 +134,12 @@ function grouped(list, meta) {
     const steps = list.filter(x => x.room === room);
     if (!steps.length) continue;
     const all = v.rooms.filter(x => x.room === room), done = all.filter(x => doneDay(x.id, v.monday, v.monday + 6) != null).length;
-    out.push(el("h3", "", icon + " " + label, el("span", "sub", done + "/" + all.length)), bar(done / all.length), ...steps.map(meta));
+    // Frühere Schritte, die noch offen sind und hier nicht stehen, gehören zuerst erledigt.
+    const order = ROOMS[room][2].map(s => room + "-" + s[0]);
+    const first = all.filter(x => !steps.some(s => s.id === x.id) && order.indexOf(x.id) < order.indexOf(steps[0].id) && doneDay(x.id, v.monday, v.monday + 6) == null)
+      .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    out.push(el("h3", "", icon + " " + label, el("span", "sub", done + "/" + all.length)), bar(done / all.length),
+      first.length ? el("p", "sub", "Vorher noch offen (unter Nachholen): " + first.map(x => x.name).join(", ")) : "", ...steps.map(meta));
   }
   const rest = list.filter(x => !x.room);
   if (rest.length) out.push(el("h3", "", "Außerdem"), ...rest.map(meta));
