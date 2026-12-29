@@ -55,3 +55,5 @@ ol{padding-left:20px}li{margin-bottom:8px}a{color:var(--acc)}
 @keyframes wiggle{0%,70%,100%{rotate:0deg}76%{rotate:-2.5deg}84%{rotate:2.5deg}92%{rotate:-1.5deg}}
 @media(prefers-reduced-motion:reduce){.pet,.chest{animation:none}}
 .stage+p.card{margin-top:10px}
+.todo{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.form input{display:block;width:100%;margin-bottom:8px;min-height:42px}

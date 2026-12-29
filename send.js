@@ -7,7 +7,8 @@ function dueMessages(cfg, now, sent) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: cfg.tz || "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .formatToParts(now).map(x => [x.type, x.value]));
   const date = `${p.year}-${p.month}-${p.day}`, minute = +p.hour * 60 + +p.minute, plan = timedPlan(dayNumber(date), cfg), gold = goldId(dayNumber(date), plan.quests);
-  return plan.quests.map(x => {
+  const once = (cfg.todos || []).filter(t => t.date === date).map(t => ({ id: t.id, icon: "📌", name: t.name, xp: 15, at: t.time || (cfg.first || {})[plan.shift] || SHIFTS[plan.shift].first }));
+  return plan.quests.concat(once).map(x => {
     const [h, m] = x.at.split(":");
     return { id: date + "-" + x.id, late: minute - (h * 60 + +m), title: x.icon + " " + x.name, body: x.id === gold ? `🌟 Goldene Quest: +${x.xp * 2} XP` : `+${x.xp} XP · ${SHIFTS[plan.shift].name}` };
   }).filter(x => x.late >= 0 && x.late < WINDOW && !sent.includes(x.id));

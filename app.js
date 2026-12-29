@@ -6,7 +6,7 @@ const ITEMS = [["🎀","Schleife",0],["🧶","Wollknäuel",0],["🐟","Goldfisch
 const RARITY = ["gewöhnlich", "selten", "legendär"];
 const TABS = [["today", "⚔️", "Heute"], ["week", "🗓️", "Woche"], ["quests", "📜", "Quests"], ["hero", "🏆", "Held"], ["setup", "⚙️", "Mehr"]];
 let S = { log: {}, xp: 0, spent: 0, bonus: {}, boss: {}, start: START, first: {}, on: {}, custom: [], rewards: [
-  { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "", items: {}, chests: {}, gift: 0, mute: false };
+  { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "", items: {}, chests: {}, gift: 0, mute: false, todos: [] };
 let tab = "today";
 
 const $ = id => document.getElementById(id);
@@ -43,6 +43,28 @@ function openChest(at) {
 const level = () => Math.floor(S.xp / PER_LEVEL) + 1;
 const streak = () => { let d = today(), n = 0; const has = x => Object.keys(S.log[x] || {}).length; if (!has(d)) d--; while (has(d)) { n++; d--; } return n; };
 
+const isoOf = day => new Date(day * DAYMS).toISOString().slice(0, 10);
+const doneEver = id => Object.keys(S.log).find(d => S.log[d][id] != null);
+// Einmalige To-dos: ab ihrem Datum sichtbar, bis sie erledigt sind (am Tag des Abhakens noch durchgestrichen).
+function todoSection(v, root) {
+  const day = v.day, items = S.todos.map(t => ({ ...t, icon: "📌", xp: 15, due: dayNumber(t.date), doneAt: doneEver(t.id) }))
+    .filter(t => t.doneAt == null || +t.doneAt === day).sort((a, b) => a.due - b.due || (a.time || "").localeCompare(b.time || ""));
+  const remove = t => btn("chip", "✕", () => { S.todos = S.todos.filter(x => x.id !== t.id); save(); render(); });
+  root.append(title("Einmalige To-dos"));
+  for (const t of items) {
+    const when = (t.due < day ? "seit " : "") + (t.due === day ? "heute" : fmt(t.due, { weekday: "short", day: "numeric", month: "numeric" })) + (t.time ? " · " + t.time + " Uhr" : "");
+    const del = remove(t); del.ariaLabel = t.name + " löschen";
+    const card = t.due <= day ? quest(t, when + " · +15 XP") : el("div", "q", el("span", "e", "🕓"), el("span", "n", t.name, el("small", "", when)));
+    card.style.cssText = "margin:0;flex:1";
+    const line = el("div", "todo", card, del); root.append(line);
+  }
+  const name = el("input"), date = el("input"), time = el("input");
+  name.placeholder = "Was steht an?"; name.maxLength = 60; date.type = "date"; date.value = isoOf(day); time.type = "time"; time.ariaLabel = "Uhrzeit für den Push (optional)"; date.ariaLabel = "Datum";
+  root.append(el("div", "card form", name, date, el("p", "sub", "Uhrzeit für den Push (optional)"), time, btn("main", "To-do hinzufügen", () => {
+    if (!name.value.trim() || !date.value) return;
+    S.todos.push({ id: "t" + Date.now(), name: name.value.trim(), date: date.value, time: time.value }); save(); render(); chime([523, 784]);
+  })));
+}
 // Heute: geplante Quests, Nachholen aus dieser Woche und alles sonst heute Erledigte.
 function view() {
   const day = today(), monday = weekStart(day), week = weekPlan(monday, S), now = timedPlan(day, S);
@@ -124,6 +146,7 @@ const PAGES = {
     root.append(title(done === v.planned.length ? "Alles erledigt 🎉" : "Deine Quests"), ...v.planned.map(x => { const gold = x.id === goldId(v.day, timedPlan(v.day, S).quests); return quest(x, `${x.at} Uhr · ${gold ? "🌟 doppelte XP: +" + x.xp * 2 : "+" + x.xp + " XP"}`, gold); }));
     if (v.late.length) root.append(title("Nachholen"), ...v.late.map(x => quest(x, `von früher in der Woche · +${x.xp} XP`)));
     if (v.extra.length) root.append(title("Bonus"), ...v.extra.map(x => quest(x, `+${x.xp} XP`)));
+    todoSection(v, root);
   },
   week(v, root) {
     root.append(el("h1", "", "Deine Woche"), el("p", "sub", "Freie Tage tragen mehr, Schichttage weniger."));
@@ -203,7 +226,17 @@ const PAGES = {
       }));
   },
 };
-const pushConfig = () => JSON.stringify({ ...S.vapid, subscription: S.sub, start: S.start, first: S.first, on: S.on, custom: S.custom, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+const pushConfig = () => JSON.stringify({ ...S.vapid, subscription: S.sub, start: S.start, first: S.first, on: S.on, custom: S.custom, todos: S.todos.filter(t => dayNumber(t.date) >= today()), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+// Abgelaufene To-dos zählen nicht als Änderung.
+function changed() {
+  try {
+    const old = JSON.parse(S.copied), now = JSON.parse(pushConfig());
+    const todos = (old.todos || []).filter(t => dayNumber(t.date) >= today());
+    delete old.todos;
+    const nowTodos = now.todos; delete now.todos;
+    return JSON.stringify(old) !== JSON.stringify(now) || JSON.stringify(todos) !== JSON.stringify(nowTodos);
+  } catch { return true; }
+}
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 // Das Schlüsselpaar entsteht auf dem Gerät; der private Teil kommt nur in dein GitHub-Secret.
@@ -223,7 +256,7 @@ async function enablePush() {
 function render() {
   const root = $("view"), v = view();
   root.replaceChildren();
-  if (S.sub && S.copied && S.copied !== pushConfig()) root.append(btn("ghost", "⚠️ Einstellungen geändert: Push-Code neu kopieren", () => { tab = "setup"; render(); }));
+  if (S.sub && S.copied && changed()) root.append(btn("ghost", "⚠️ Einstellungen geändert: Push-Code neu kopieren", () => { tab = "setup"; render(); }));
   PAGES[tab](v, root);
   document.querySelector("nav").replaceChildren(...TABS.map(([id, icon, text]) => {
     const b = btn("", text, () => { tab = id; render(); scrollTo(0, 0); }); b.prepend(el("span", "", icon)); b.setAttribute("aria-selected", id === tab); return b;
