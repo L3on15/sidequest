@@ -5,32 +5,32 @@ const SHIFTS = {
   F: { name: "Frühschicht", short: "Früh", energy: 3, first: "15:00", gap: 60 },
   S: { name: "Spätschicht", short: "Spät", energy: 3, first: "09:00", gap: 45 },
   N: { name: "Nachtschicht", short: "Nacht", energy: 2, first: "14:00", gap: 60 },
-  "-": { name: "Frei", short: "Frei", energy: 9, first: "10:00", gap: 80 },
+  "-": { name: "Frei", short: "Frei", energy: 13, first: "10:00", gap: 45 },
 };
 const START = "2027-01-08";
 // every: Tage (fester Takt) · weeks: alle n Wochen, auf den passendsten Tag verteilt · off: erst nach dem Einschalten aktiv
 const q = (id, icon, name, cat, xp, effort, o) => ({ id, icon, name, cat, xp, effort, ...o });
+// Putzliste: jeder Raum in kleinen Schritten. [Kürzel, Name, XP, Aufwand]
+const ROOMS = {
+  wohn: ["🛋️", "Wohnzimmer", [["staub","Staub wischen",10,1], ["saugen","Saugen",10,1], ["spielzeug","Pookies Spielzeug durchwechseln",5,0.5], ["couch","Couch absaugen",10,0.5], ["kratz","Kratzbaum und Hängematte absaugen",10,0.5], ["teppich","Spielteppich und Fensterplatz absaugen",10,0.5], ["kissen","Kissen und Decken aufschütteln",5,0.5], ["futter","Futterplatz sauber wischen",5,0.5]]],
+  kueche: ["🍳", "Küche", [["wischen","Flächen und Fronten feucht abwischen",10,1], ["herd","Kochfeld und Spüle putzen",10,1], ["spuel","Spülmaschine reinigen",15,1], ["muell","Müll rausbringen",5,0.5], ["saugen","Saugen, auch den Teppich",10,1]]],
+  gang: ["🚪", "Gang", [["staub","Staub wischen, auch an der Decke",15,1], ["saugen","Staubsaugen",10,1], ["treppe","Ecke unter der Treppe absaugen",10,0.5], ["stufen","Treppenstufen absaugen",10,0.5], ["spiegel","Spiegel putzen",5,0.5]]],
+  buero: ["💻", "Büro", [["staub","Staub wischen",10,1], ["saugen","Saugen",10,1], ["muell","Müll rausbringen",5,0.5], ["tisch","Schreibtisch freiräumen",10,0.5], ["rad","Pookies Laufrad absaugen",10,0.5]]],
+  bad: ["🛁", "Bad", [["wischen","Alles feucht abwischen",10,1], ["armatur","Armaturen mit Reiniger säubern",10,0.5], ["dusche","Dusche und Duschwand putzen",15,1.5], ["wc","Toilette putzen, evtl. neuen WC-Stein",15,1], ["abfluss","Abflüsse reinigen",10,0.5], ["tuch","ALLE Handtücher wechseln",10,0.5], ["spiegel","Spiegel putzen",5,0.5], ["muell","Müll rausbringen",5,0.5], ["teppich","Teppich saugen",5,0.5]]],
+  schlaf: ["🛏️", "Schlafzimmer", [["staub","Staub wischen",10,1], ["saugen","Saugen",10,1], ["bett","Bett machen",5,0.5], ["schmink","Schminktisch aufräumen, Spiegel putzen",10,0.5], ["kratz","Kratzbaum oben absaugen",10,0.5], ["fell","Felle und Auflage ausschütteln",5,0.5]]],
+};
 const QUESTS = [
   q("klo-clean", "🐾", "Katzenklo sauber machen", "Katzen", 5, 1, { every: 1 }),
   q("brunnen", "⛲", "Katzenbrunnen neu", "Katzen", 10, 1, { every: 3 }),
   q("klo", "🧺", "Katzenklo neu machen", "Katzen", 30, 2, { weeks: 4 }),
   q("napf", "🥣", "Näpfe gründlich spülen", "Katzen", 10, 1, { weeks: 1 }),
   q("spiel", "🧶", "10 Minuten mit den Katzen spielen", "Katzen", 10, 1, { every: 2 }),
-  q("kratz", "🌳", "Kratzbaum und Katzenplätze absaugen", "Katzen", 15, 1, { weeks: 2 }),
-  q("kueche", "🍳", "Küche putzen", "Räume", 20, 2, { weeks: 1, room: true }),
-  q("bad", "🛁", "Bad putzen", "Räume", 25, 3, { weeks: 1, room: true }),
-  q("wohn", "🛋️", "Wohnzimmer putzen", "Räume", 20, 2, { weeks: 1, room: true }),
-  q("gang", "🚪", "Gang putzen", "Räume", 10, 1, { weeks: 1, room: true }),
-  q("schlaf", "🛏️", "Schlafzimmer putzen", "Räume", 15, 1, { weeks: 1, room: true }),
-  q("buero", "💻", "Büro putzen", "Räume", 15, 1, { weeks: 1, room: true }),
   q("geschirr", "🍽️", "Geschirr / Spülmaschine", "Haushalt", 5, 1, { every: 1 }),
   q("waesche", "👕", "Wäsche waschen", "Haushalt", 15, 2, { weeks: 1 }),
   q("waesche2", "🧦", "Wäsche zusammenlegen und wegräumen", "Haushalt", 15, 2, { weeks: 1 }),
-  q("muell", "🗑️", "Müll rausbringen", "Haushalt", 10, 1, { every: 4 }),
   q("bett", "🛌", "Bett frisch beziehen", "Haushalt", 20, 2, { weeks: 2 }),
   q("kuehl", "🧊", "Kühlschrank ausmisten", "Haushalt", 20, 2, { weeks: 2 }),
   q("pfand", "♻️", "Pfand und Altglas wegbringen", "Haushalt", 15, 2, { weeks: 2 }),
-  q("handtuch", "🧼", "Handtücher wechseln", "Haushalt", 10, 1, { weeks: 1 }),
   q("fenster", "🪟", "Fenster putzen", "Haushalt", 40, 4, { weeks: 8 }),
   q("ofen", "🔥", "Backofen reinigen", "Haushalt", 30, 3, { weeks: 6 }),
   q("wama", "🫧", "Waschmaschine reinigen", "Haushalt", 20, 2, { weeks: 8 }),
@@ -42,6 +42,7 @@ const QUESTS = [
   q("lesen", "📚", "15 Minuten lesen", "Für dich", 10, 0, { every: 1, off: true }),
   q("pflanzen", "🪴", "Pflanzen gießen", "Haushalt", 10, 1, { every: 3, off: true }),
   q("einkauf", "🛒", "Wocheneinkauf", "Haushalt", 20, 3, { weeks: 1, off: true }),
+  ...Object.entries(ROOMS).flatMap(([room, [icon, label, steps]]) => steps.map(([key, name, xp, effort]) => q(room + "-" + key, icon, name, label, xp, effort, { weeks: 1, room }))),
 ];
 
 const DAYMS = 86400000;
@@ -49,6 +50,7 @@ const dayNumber = iso => Date.parse(iso + "T00:00:00Z") / DAYMS;
 const shiftOn = (day, start) => PATTERN[(((day - dayNumber(start || START)) % 28) + 28) % 28];
 const weekStart = day => day - (((day + 3) % 7) + 7) % 7; // Montag
 const allQuests = cfg => QUESTS.concat((cfg.custom || []).map(c => ({ icon: "⭐", cat: "Eigene", xp: 15, effort: 1, ...c })));
+const sum = list => list.reduce((n, x) => n + x.effort, 0);
 const activeQuests = cfg => allQuests(cfg).filter(x => (cfg.on || {})[x.id] ?? !x.off);
 
 // Plan einer Woche: erst die festen Takte, dann die Wochenquests auf den Tag mit der meisten Luft.
@@ -57,12 +59,15 @@ function weekPlan(monday, cfg) {
   const week = Math.round((monday - 4) / 7), list = activeQuests(cfg);
   const put = (d, x) => { d.quests.push(x); d.load += x.effort; };
   list.forEach((x, i) => { if (x.every) days.forEach(d => { if ((d.day + i) % x.every === 0) put(d, x); }); });
-  list.map((x, i) => ({ x, i })).filter(({ x, i }) => x.weeks && (week + i) % x.weeks === 0)
-    .sort((a, b) => b.x.effort - a.x.effort || a.i - b.i)
-    .forEach(({ x }) => {
-      const free = d => SHIFTS[d.shift].energy - d.load - (d.shift === "N" && x.effort > 1 ? 10 : 0);
-      put(days.reduce((best, d) => (free(d) > free(best) ? d : best)), x);
-    });
+  const free = (d, x) => SHIFTS[d.shift].energy - d.load - (d.shift === "N" && x.effort > 1 ? 10 : 0);
+  const best = x => days.reduce((a, d) => (free(d, x) > free(a, x) ? d : a));
+  list.filter((x, i) => x.weeks && !x.room && (week + i) % x.weeks === 0).sort((a, b) => b.effort - a.effort).forEach(x => put(best(x), x));
+  // Die Schritte eines Raums bleiben am selben Tag, solange dort noch Luft ist.
+  const groups = Object.keys(ROOMS).map(r => list.filter(x => x.room === r));
+  for (const steps of groups.sort((a, b) => sum(b) - sum(a))) {
+    let day = null;
+    for (const x of steps) { if (!day || free(day, x) < x.effort) day = best(x); put(day, x); }
+  }
   return days;
 }
 const dayPlan = (day, cfg) => weekPlan(weekStart(day), cfg)[day - weekStart(day)];
@@ -78,4 +83,4 @@ function timedPlan(day, cfg) {
 }
 // Jeden Tag ist eine Quest golden und bringt doppelte XP.
 const goldId = (day, quests) => quests.length ? quests[(day * 7) % quests.length].id : null;
-if (typeof module !== "undefined") module.exports = { goldId, SHIFTS, QUESTS, dayNumber, weekStart, weekPlan, timedPlan, allQuests };
+if (typeof module !== "undefined") module.exports = { ROOMS, goldId, SHIFTS, QUESTS, dayNumber, weekStart, weekPlan, timedPlan, allQuests };

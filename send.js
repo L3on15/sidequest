@@ -1,6 +1,6 @@
 // Läuft in GitHub Actions: schickt für jede fällige Quest eine eigene Mitteilung.
 const fs = require("fs");
-const { SHIFTS, dayNumber, timedPlan, goldId } = require("./core.js");
+const { ROOMS, SHIFTS, dayNumber, timedPlan, goldId } = require("./core.js");
 const WINDOW = 180; // Minuten, in denen eine verspätete Erinnerung noch rausgeht
 
 function dueMessages(cfg, now, sent) {
@@ -8,9 +8,15 @@ function dueMessages(cfg, now, sent) {
     .formatToParts(now).map(x => [x.type, x.value]));
   const date = `${p.year}-${p.month}-${p.day}`, minute = +p.hour * 60 + +p.minute, plan = timedPlan(dayNumber(date), cfg), gold = goldId(dayNumber(date), plan.quests);
   const once = (cfg.todos || []).filter(t => t.date === date).map(t => ({ id: t.id, icon: "📌", name: t.name, xp: 15, at: t.time || (cfg.first || {})[plan.shift] || SHIFTS[plan.shift].first }));
-  return plan.quests.concat(once).map(x => {
+  // Auf Wunsch nur ein Push pro Raum, mit allen Schritten im Text.
+  const list = cfg.bundle ? plan.quests.filter(x => !x.room) : plan.quests;
+  const bundles = !cfg.bundle ? [] : Object.entries(ROOMS).map(([room, [icon, label]]) => {
+    const steps = plan.quests.filter(x => x.room === room);
+    return steps.length && { id: "raum-" + room, icon, name: label, xp: steps.reduce((n, x) => n + x.xp, 0), at: steps[0].at, text: steps.map(x => x.name).join(", ") };
+  }).filter(Boolean);
+  return list.concat(bundles, once).map(x => {
     const [h, m] = x.at.split(":");
-    return { id: date + "-" + x.id, late: minute - (h * 60 + +m), title: x.icon + " " + x.name, body: x.id === gold ? `🌟 Goldene Quest: +${x.xp * 2} XP` : `+${x.xp} XP · ${SHIFTS[plan.shift].name}` };
+    return { id: date + "-" + x.id, late: minute - (h * 60 + +m), title: x.icon + " " + (x.room ? ROOMS[x.room][1] + ": " : "") + x.name, body: x.text ? x.text : x.id === gold ? `🌟 Goldene Quest: +${x.xp * 2} XP` : `+${x.xp} XP · ${SHIFTS[plan.shift].name}` };
   }).filter(x => x.late >= 0 && x.late < WINDOW && !sent.includes(x.id));
 }
 module.exports = { dueMessages };
