@@ -1,4 +1,4 @@
-const CACHE = "sidequest-v7";
+const CACHE = "sidequest-v8";
 const FILES = ["./", "index.html", "app.css", "app.js", "core.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));

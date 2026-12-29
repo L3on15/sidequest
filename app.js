@@ -8,7 +8,7 @@ const ITEMS = [["🎀","Schleife",0],["🧶","Wollknäuel",0],["🐟","Goldfisch
 const RARITY = ["gewöhnlich", "selten", "legendär"];
 const TABS = [["today", "⚔️", "Heute"], ["week", "🗓️", "Woche"], ["quests", "📜", "Quests"], ["hero", "🏆", "Held"], ["setup", "⚙️", "Mehr"]];
 let S = { log: {}, xp: 0, spent: 0, bonus: {}, boss: {}, start: START, first: {}, on: {}, custom: [], rewards: [
-  { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "", items: {}, chests: {}, gift: 0, mute: false, todos: [], petName: "Pookie", petPhoto: "", roomBonus: {}, bundle: false, claimed: {} };
+  { name: "Lieblingssnack", cost: 100 }, { name: "Serienabend ohne schlechtes Gewissen", cost: 250 }, { name: "Essen bestellen", cost: 500 }], vapid: null, sub: null, copied: "", items: {}, chests: {}, gift: 0, mute: false, todos: [], petName: "Pookie", petPhoto: "", roomBonus: {}, bundle: false, claimed: {}, moved: {} };
 let tab = "today", lateOpen = false;
 
 const $ = id => document.getElementById(id);
@@ -58,7 +58,7 @@ function todoSection(v, root) {
     const del = remove(t); del.ariaLabel = t.name + " löschen";
     const card = t.due <= day ? quest(t, when + " · +15 XP") : el("div", "q", el("span", "e", "🕓"), el("span", "n", t.name, el("small", "", when)));
     card.style.cssText = "margin:0;flex:1";
-    const line = el("div", "todo", card, del); root.append(line);
+    const line = el("div", "todo", card, t.doneAt == null ? mover(t.name, to => { S.todos.find(x => x.id === t.id).date = isoOf(to); }) : "", del); root.append(line);
   }
   const name = el("input"), date = el("input"), time = el("input");
   name.placeholder = "Was steht an?"; name.maxLength = 60; date.type = "date"; date.value = isoOf(day); time.type = "time"; time.ariaLabel = "Uhrzeit für den Push (optional)"; date.ariaLabel = "Datum";
@@ -74,9 +74,9 @@ function view() {
   const planned = now.quests.filter(x => !x.weeks || doneOn(day, x.id) || doneDay(x.id, monday, day - 1) == null);
   const late = [];
   for (const d of week.slice(0, day - monday)) for (const x of d.quests)
-    if (x.weeks && (doneOn(day, x.id) || doneDay(x.id, monday, day - 1) == null) && !late.some(l => l.id === x.id)) late.push(x);
+    if (x.weeks && (doneOn(day, x.id) || doneDay(x.id, monday, day - 1) == null) && !late.some(l => l.id === x.id)) late.push({ ...x, from: d.day });
   const extra = allQuests(S).filter(x => doneOn(day, x.id) && ![...planned, ...late].some(p => p.id === x.id));
-  const rooms = week.flatMap(d => d.quests).filter(x => x.room);
+  const rooms = weekPlan(monday, { ...S, moved: {} }).flatMap(d => d.quests).filter(x => x.room);
   return { day, monday, week, shift: now.shift, planned, late, extra, rooms, roomsDone: rooms.filter(x => doneDay(x.id, monday, monday + 6) != null).length };
 }
 function celebrate(text, at) {
@@ -124,6 +124,28 @@ function quest(x, meta, gold) {
   b.onclick = () => toggle(x, b);
   return b;
 }
+// Verschieben: ein Blatt mit den Zielen. items = [{ id, from }] oder ein einmaliges To-do.
+function moveQuest(id, from, to) {
+  const hit = Object.keys(S.moved).filter(k => S.moved[k] === from && k.slice(k.indexOf("-") + 1) === id);
+  for (const key of [...hit, from + "-" + id]) { if (+key.slice(0, key.indexOf("-")) === to) delete S.moved[key]; else S.moved[key] = to; }
+}
+function askMove(name, apply) {
+  const day = today(), free = [...Array(28)].map((_, i) => day + 1 + i).find(d => shiftOn(d, S.start) === "-");
+  const sheet = el("dialog", "card"), date = el("input");
+  date.type = "date"; date.min = isoOf(day); date.value = isoOf(day + 1); date.ariaLabel = "Neues Datum";
+  const go = to => { sheet.close(); apply(to); save(); render(); celebrate("Verschoben auf " + fmt(to, { weekday: "short", day: "numeric", month: "numeric" })); };
+  sheet.append(el("b", "", "⏭ " + name), btn("main", "Morgen", () => go(day + 1)), btn("ghost", "Nächster freier Tag (" + fmt(free, { weekday: "short", day: "numeric", month: "numeric" }) + ")", () => go(free)),
+    date, btn("ghost", "Auf dieses Datum", () => { if (date.value && dayNumber(date.value) >= day) go(dayNumber(date.value)); }), btn("ghost", "Abbrechen", () => sheet.close()));
+  sheet.onclose = () => sheet.remove();
+  document.body.append(sheet); sheet.showModal();
+}
+function mover(label, apply) { const b = btn("chip", "⏭", () => askMove(label, apply)); b.ariaLabel = label + " verschieben"; return b; }
+function movable(x, meta, from, gold) {
+  const card = quest(x, meta, gold);
+  if (doneOn(today(), x.id)) return card;
+  card.style.cssText = "margin:0;flex:1";
+  return el("div", "todo", card, mover(x.name, to => moveQuest(x.id, from, to)));
+}
 const title = text => el("h2", "", text);
 const bar = share => { const i = el("i"); i.style.width = Math.round(share * 100) + "%"; return el("div", "bar", i); };
 
@@ -138,8 +160,9 @@ function grouped(list, meta) {
     const order = ROOMS[room][2].map(s => room + "-" + s[0]);
     const first = all.filter(x => !steps.some(s => s.id === x.id) && order.indexOf(x.id) < order.indexOf(steps[0].id) && doneDay(x.id, v.monday, v.monday + 6) == null)
       .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-    out.push(el("h3", "", icon + " " + label, el("span", "sub", done + "/" + all.length)), bar(done / all.length),
-      first.length ? el("p", "sub", "Vorher noch offen (unter Nachholen): " + first.map(x => x.name).join(", ")) : "", ...steps.map(meta));
+    const open = steps.filter(x => !doneOn(v.day, x.id));
+    out.push(el("h3", "", icon + " " + label, el("span", "sub", done + "/" + all.length, " ", open.length ? mover("Raum " + label, to => open.forEach(x => moveQuest(x.id, x.from ?? v.day, to))) : "")), bar(done / all.length),
+      first.length ? el("p", "sub", "Vorher noch offen: " + first.map(x => x.name).join(", ")) : "", ...steps.map(meta));
   }
   const rest = list.filter(x => !x.room);
   if (rest.length) out.push(el("h3", "", "Außerdem"), ...rest.map(meta));
@@ -209,13 +232,13 @@ const PAGES = {
         el("p", "sub", left ? `Noch ${left} von ${v.rooms.length} Putz-Schritten bis Sonntag · ${BOSS_XP} XP Beute` : "Die ganze Wohnung ist diese Woche sauber."), bar(left / v.rooms.length)));
     }
     challengeSection(v, root);
-    root.append(title(done === v.planned.length ? "Alles erledigt 🎉" : "Deine Quests"), ...grouped(v.planned, x => { const gold = x.id === goldId(v.day, timedPlan(v.day, S).quests); return quest(x, `${x.at} Uhr · ${gold ? "🌟 doppelte XP: +" + x.xp * 2 : "+" + x.xp + " XP"}`, gold); }));
+    root.append(title(done === v.planned.length ? "Alles erledigt 🎉" : "Deine Quests"), ...grouped(v.planned, x => { const gold = x.id === goldId(v.day, timedPlan(v.day, S).quests); return movable(x, `${x.at} Uhr · ${gold ? "🌟 doppelte XP: +" + x.xp * 2 : "+" + x.xp + " XP"}`, v.day, gold); }));
     if (v.extra.length) root.append(title("Bonus"), ...v.extra.map(x => quest(x, `+${x.xp} XP`)));
     todoSection(v, root);
     // Nachholen steht ganz unten und ist zugeklappt, damit heute übersichtlich bleibt.
     if (v.late.length) {
       const open = v.late.filter(x => !doneOn(v.day, x.id)).length;
-      const box = el("details", "", el("summary", "card", "⏳ Nachholen (" + open + ")"), ...grouped(v.late, x => quest(x, `von früher in der Woche · +${x.xp} XP`)));
+      const box = el("details", "", el("summary", "card", "⏳ Nachholen (" + open + ")"), ...grouped(v.late, x => movable(x, `von früher in der Woche · +${x.xp} XP`, x.from)));
       box.open = lateOpen; box.ontoggle = () => { lateOpen = box.open; };
       root.append(box);
     }
@@ -224,7 +247,7 @@ const PAGES = {
     root.append(el("h1", "", "Deine Woche"), el("p", "sub", "Freie Tage tragen mehr, Schichttage weniger."));
     for (const d of weekPlan(v.monday, S).concat(weekPlan(v.monday + 7, S)).filter(d => d.day >= v.day).slice(0, 8))
       root.append(title(fmt(d.day, { weekday: "long", day: "numeric", month: "numeric" }) + " · " + SHIFTS[d.shift].short),
-        el("div", "card", ...(d.quests.length ? d.quests.map(x => el("div", "row", el("span", "", x.icon + " " + (x.room ? ROOMS[x.room][1] + ": " : "") + x.name), el("span", "sub", "+" + x.xp))) : [el("p", "sub", "Nichts geplant")])));
+        el("div", "card", ...(d.quests.length ? d.quests.map(x => el("div", "row", el("span", "", x.icon + " " + (x.room ? ROOMS[x.room][1] + ": " : "") + x.name), el("span", "", el("span", "sub", "+" + x.xp + " "), mover(x.name, to => moveQuest(x.id, d.day, to))))) : [el("p", "sub", "Nichts geplant")])));
     const cal = el("div", "grid"); cal.style.gridTemplateColumns = "repeat(7,1fr)";
     for (let d = v.monday; d < v.monday + 35; d++) cal.append(el("div", "badge card", fmt(d, { day: "numeric", month: "numeric" }), el("br"), SHIFTS[shiftOn(d, S.start)].short));
     root.append(title("Schichtkalender"), cal);
@@ -303,13 +326,15 @@ const PAGES = {
       }));
   },
 };
-const pushConfig = () => JSON.stringify({ ...S.vapid, subscription: S.sub, start: S.start, first: S.first, on: S.on, custom: S.custom, todos: S.todos.filter(t => dayNumber(t.date) >= today()), bundle: S.bundle || undefined, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-// Abgelaufene To-dos zählen nicht als Änderung.
+const pushConfig = () => JSON.stringify({ ...S.vapid, subscription: S.sub, start: S.start, first: S.first, on: S.on, custom: S.custom, todos: S.todos.filter(t => dayNumber(t.date) >= today()), bundle: S.bundle || undefined, moved: upcomingMoves(S.moved), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+const upcomingMoves = moved => Object.fromEntries(Object.entries(moved || {}).filter(([, to]) => to >= today()));
+// Abgelaufene To-dos und Verschiebungen zählen nicht als Änderung.
 function changed() {
   try {
     const old = JSON.parse(S.copied), now = JSON.parse(pushConfig());
     const todos = (old.todos || []).filter(t => dayNumber(t.date) >= today());
     delete old.todos;
+    old.moved = upcomingMoves(old.moved); now.moved = upcomingMoves(now.moved);
     const nowTodos = now.todos; delete now.todos;
     return JSON.stringify(old) !== JSON.stringify(now) || JSON.stringify(todos) !== JSON.stringify(nowTodos);
   } catch { return true; }

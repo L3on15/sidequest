@@ -70,7 +70,21 @@ function weekPlan(monday, cfg) {
     // Spätere Schritte dürfen nie an einem früheren Tag landen.
     picks.sort((a, b) => a.day - b.day).forEach((d, i) => d.quests.push(steps[i]));
   }
+  applyMoves(days, monday, cfg.moved || {}, list);
   return days;
+}
+// Verschobene Quests: moved["<ursprünglicher Tag>-<id>"] = neuer Tag.
+function applyMoves(days, monday, moved, list) {
+  const moves = Object.entries(moved).map(([key, to]) => { const at = key.indexOf("-"); return { from: +key.slice(0, at), id: key.slice(at + 1), to }; });
+  for (const m of moves) { const d = days[m.from - monday]; if (d) d.quests = d.quests.filter(x => x.id !== m.id); }
+  for (const m of moves) { const d = days[m.to - monday], x = list.find(q => q.id === m.id); if (d && x && !d.quests.some(q => q.id === x.id)) d.quests.push(x); }
+  // Auch nach dem Verschieben bleiben die Schritte eines Raums in ihrer Reihenfolge.
+  const rank = x => ROOMS[x.room][2].findIndex(s => x.room + "-" + s[0] === x.id);
+  for (const d of days) for (const room of Object.keys(ROOMS)) {
+    const steps = d.quests.filter(x => x.room === room).sort((a, b) => rank(a) - rank(b));
+    let i = 0;
+    d.quests = d.quests.map(x => (x.room === room ? steps[i++] : x));
+  }
 }
 const dayPlan = (day, cfg) => weekPlan(weekStart(day), cfg)[day - weekStart(day)];
 
